@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>贪吃蛇</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    background: #1a1a2e;
+    font-family: 'Segoe UI', sans-serif;
+    flex-direction: column;
+  }
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 400px;
+    margin-bottom: 10px;
+    color: #eee;
+  }
+  .score { font-size: 20px; }
+  .score span { color: #e94560; font-weight: bold; }
+  canvas {
+    border: 2px solid #e94560;
+    border-radius: 4px;
+    background: #16213e;
+  }
+  .tip {
+    color: #888;
+    margin-top: 12px;
+    font-size: 14px;
+  }
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="score">得分: <span id="score">0</span></div>
+  <div class="score">最高: <span id="best">0</span></div>
+</div>
+<canvas id="game" width="400" height="400"></canvas>
+<div class="tip">方向键 ↑↓←→ 或 WASD 控制</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+
+const GRID = 20;
+const SIZE = canvas.width / GRID;
+let snake, food, dir, nextDir, score, best, gameLoop, running;
+
+best = parseInt(localStorage.getItem('snakeBest') || '0');
+bestEl.textContent = best;
+
+function init() {
+  snake = [{ x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 }];
+  dir = { x: 1, y: 0 };
+  nextDir = { x: 1, y: 0 };
+  score = 0;
+  scoreEl.textContent = score;
+  running = true;
+  placeFood();
+}
+
+function placeFood() {
+  const taken = new Set(snake.map(p => `${p.x},${p.y}`));
+  const free = [];
+  for (let x = 0; x < GRID; x++)
+    for (let y = 0; y < GRID; y++)
+      if (!taken.has(`${x},${y}`)) free.push({ x, y });
+  food = free[Math.floor(Math.random() * free.length)];
+}
+
+function draw() {
+  ctx.fillStyle = '#16213e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 食物
+  ctx.fillStyle = '#e94560';
+  ctx.beginPath();
+  ctx.arc(food.x * SIZE + SIZE / 2, food.y * SIZE + SIZE / 2, SIZE / 2 - 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 蛇身
+  snake.forEach((p, i) => {
+    const alpha = 1 - i / (snake.length + 10);
+    ctx.fillStyle = i === 0 ? '#0f3460' : `rgba(15, 52, 96, ${alpha.toFixed(2)})`;
+    ctx.fillRect(p.x * SIZE + 1, p.y * SIZE + 1, SIZE - 2, SIZE - 2);
+  });
+}
+
+function update() {
+  dir = { ...nextDir };
+  const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+  // 撞墙检测
+  if (head.x < 0 || head.x >= GRID || head.y < 0 || head.y >= GRID) return gameOver();
+  // 撞自己
+  if (snake.some(p => p.x === head.x && p.y === head.y)) return gameOver();
+
+  snake.unshift(head);
+  if (head.x === food.x && head.y === food.y) {
+    score++;
+    scoreEl.textContent = score;
+    if (snake.length === GRID * GRID) return gameOver(true);
+    placeFood();
+  } else {
+    snake.pop();
+  }
+  draw();
+}
+
+function gameOver(won) {
+  running = false;
+  clearInterval(gameLoop);
+  if (score > best) {
+    best = score;
+    localStorage.setItem('snakeBest', best);
+    bestEl.textContent = best;
+  }
+  const msg = won ? '🎉 你赢了！' : '游戏结束';
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#e94560';
+  ctx.font = 'bold 28px "Segoe UI"';
+  ctx.textAlign = 'center';
+  ctx.fillText(msg, canvas.width / 2, canvas.height / 2 - 10);
+  ctx.fillStyle = '#ccc';
+  ctx.font = '16px "Segoe UI"';
+  ctx.fillText('按空格键重新开始', canvas.width / 2, canvas.height / 2 + 24);
+}
+
+function start() {
+  if (gameLoop) clearInterval(gameLoop);
+  init();
+  draw();
+  const speed = Math.max(50, 150 - score * 2);
+  gameLoop = setInterval(() => {
+    update();
+    const newSpeed = Math.max(50, 150 - score * 2);
+    if (newSpeed !== speed) {
+      clearInterval(gameLoop);
+      gameLoop = setInterval(() => update(), newSpeed);
+    }
+  }, speed);
+}
+
+document.addEventListener('keydown', e => {
+  if (!running && e.code === 'Space') { start(); return; }
+  if (!running) return;
+
+  const keyMap = {
+    ArrowUp:    { x: 0, y: -1 },
+    ArrowDown:  { x: 0, y: 1 },
+    ArrowLeft:  { x: -1, y: 0 },
+    ArrowRight: { x: 1, y: 0 },
+    KeyW: { x: 0, y: -1 },
+    KeyS: { x: 0, y: 1 },
+    KeyA: { x: -1, y: 0 },
+    KeyD: { x: 1, y: 0 },
+  };
+  const d = keyMap[e.code];
+  if (!d) return;
+  e.preventDefault();
+  // 禁止反向
+  if (d.x + dir.x !== 0 || d.y + dir.y !== 0) nextDir = d;
+});
+
+start();
+</script>
+</body>
+</html>
